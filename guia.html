@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guia de Python Avançado — Sysadmin, SQL e Criptografia</title>
+<style>
+  body{font:16px/1.65 system-ui,sans-serif;max-width:860px;margin:auto;padding:24px;color:#222}
+  h1,h2,h3{color:#153}
+  h2{border-bottom:2px solid #ccc;padding-bottom:6px;margin-top:48px}
+  code{background:#eee;padding:1px 5px;border-radius:3px;font-size:.92em}
+  pre{background:#f4f5f3;padding:14px;overflow:auto;border-left:3px solid #486}
+  pre code{background:none;padding:0}
+  .ex{background:#fbfaf3;border:1px dashed #aaa;padding:10px 20px;margin:14px 0}
+  nav{background:#f4f5f3;padding:10px 20px}
+  small,em{color:#555}
+</style>
+</head>
+<body>
+
+<h1>Guia de Python Avançado</h1>
+<p><strong>Sysadmin · SQL · Criptografia</strong> — da sintaxe ao projeto real.</p>
+
+<nav>
+  <strong>Índice</strong>
+  <a href="#m1">1. Python avançado</a> ·
+  <a href="#m2">2. Sysadmin</a> ·
+  <a href="#m3">3. Python + SQL</a> ·
+  <a href="#m4">4. Criptografia</a> ·
+  <a href="#projeto">5. Projeto final</a> ·
+  <a href="#apendice">Apêndice</a>
+</nav>
+
+<h2 id="intro">Como usar este guia</h2>
+<p>Você já sabe variáveis, funções, <code>if</code> e listas. Aqui a ideia é dar o próximo passo. Cada módulo tem três partes:</p>
+<ol>
+  <li><strong>Conceito</strong> explicado de forma simples, com um exemplo pequeno.</li>
+  <li><strong>5 exercícios</strong>, cada um com um contexto de uso diferente.</li>
+  <li>No final, <strong>um projeto</strong> que junta tudo e vai te ocupar algumas horas.</li>
+</ol>
+<p>Faça em ordem. Rode todo exemplo. Não pule os exercícios — é neles que o conceito gruda.</p>
+
+<!-- ===================== MÓDULO 1 ===================== -->
+<h2 id="m1">Módulo 1 — Python avançado (as ferramentas que você vai usar sempre)</h2>
+
+<h3>1.1 Geradores (<code>yield</code>)</h3>
+<p>Uma função comum devolve um valor e acabou. Um gerador devolve um valor e <em>pausa</em>. Quando você pede o próximo, ele continua de onde parou. Por isso gasta pouca memória: perfeito para logs e arquivos grandes.</p>
+<pre><code>def linhas_do_log(caminho):
+    with open(caminho, encoding="utf-8") as arquivo:
+        for linha in arquivo:
+            if "ERRO" in linha:
+                yield linha.strip()
+
+for erro in linhas_do_log("acesso.log"):
+    print(erro)</code></pre>
+<p>O <code>with open</code> fecha o arquivo sozinho, mesmo se der erro no meio.</p>
+
+<h3>1.2 Decoradores</h3>
+<p>Um decorador é uma função que "embrulha" outra para adicionar um comportamento sem mexer no corpo dela. A sintaxe é o <code>@nome</code> em cima da função.</p>
+<pre><code>import time
+from functools import wraps
+
+def medir_tempo(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        inicio = time.perf_counter()
+        resultado = func(*args, **kwargs)
+        fim = time.perf_counter()
+        print(f"{func.__name__}: {fim - inicio:.4f}s")
+        return resultado
+    return wrapper
+
+@medir_tempo
+def consulta_lenta():
+    time.sleep(0.2)
+    return "pronto"</code></pre>
+<p><code>*args, **kwargs</code> aceita qualquer argumento. O <code>@wraps</code> preserva o nome original da função.</p>
+
+<h3>1.3 Context managers (<code>with</code>)</h3>
+<p>É um objeto que sabe "abrir" e "fechar" algo. O <code>with</code> chama <code>__enter__</code> no começo e <code>__exit__</code> no fim — inclusive quando uma exceção acontece.</p>
+<pre><code>from contextlib import contextmanager
+import time
+
+@contextmanager
+def cronometro(titulo):
+    inicio = time.perf_counter()
+    try:
+        yield
+    finally:
+        print(f"{titulo}: {time.perf_counter() - inicio:.3f}s")
+
+with cronometro("backup"):
+    time.sleep(0.1)</code></pre>
+
+<h3>1.4 Type hints e dataclasses</h3>
+<p>Type hints são dicas de tipo. Não obrigam nada, mas ajudam o editor e ajudam você a ler o código depois. <code>@dataclass</code> cria uma classe de dados sem escrever <code>__init__</code> na mão.</p>
+<pre><code>from dataclasses import dataclass, field
+from datetime import datetime
+
+@dataclass
+class Config:
+    host: str = "localhost"
+    porta: int = 5432
+    tags: list[str] = field(default_factory=list)
+    criado_em: datetime = field(default_factory=datetime.now)
+
+cfg = Config(host="srv01", porta=5433)
+print(cfg)
+print(cfg == Config(host="srv01", porta=5433))</code></pre>
+<p><strong>Cuidado:</strong> nunca use <code>[]</code> como valor padrão direto. Use <code>field(default_factory=list)</code>.</p>
+
+<h3>1.5 Exceções customizadas</h3>
+<p>Crie seus próprios erros para dar nomes claros ao que deu errado. Quem chama sua função consegue tratar cada caso separadamente.</p>
+<pre><code>class ConfigInvalida(Exception):
+    pass
+
+class ArquivoSensivel(Exception):
+    def __init__(self, caminho):
+        super().__init__(f"Arquivo protegido: {caminho}")
+        self.caminho = caminho
+
+def ler_config(dados: dict) -> str:
+    if "host" not in dados:
+        raise ConfigInvalida("falta o campo 'host'")
+    return dados["host"]
+
+try:
+    ler_config({})
+except ConfigInvalida as e:
+    print("Erro de config:", e)</code></pre>
+<p>Regra: capture (<code>except</code>) só o erro que você sabe tratar. Evite <code>except:</code> solto.</p>
+
+<div class="ex">
+<h3>Exercícios — Módulo 1</h3>
+<ol>
+  <li><strong>Monitor de erros (contexto: logs de sistema).</strong> Escreva um gerador <code>erros_recentes(caminho, limite)</code> que devolve só as últimas <code>limite</code> linhas contendo "ERRO". Use <code>yield</code>. Depois some quantas linhas são.</li>
+  <li><strong>Retry (contexto: API instável).</strong> Crie o decorador <code>retry(tentativas=3, espera=1)</code> que tenta de novo quando a função levanta <code>TimeoutError</code>. Use <code>time.sleep</code> e <code>functools.wraps</code>.</li>
+  <li><strong>Medidor de consulta (contexto: performance de banco).</strong> Reutilize <code>@medir_tempo</code> num gerador que simula 5 consultas com <code>yield</code> e <code>time.sleep</code> aleatório. Meça o total.</li>
+  <li><strong>Config de serviço (contexto: deploy).</strong> Modele <code>Servico</code> e <code>BackupConfig</code> com <code>@dataclass</code>, com <code>caminhos: list[str]</code>, <code>ativo: bool</code> e <code>janela: str</code>. Crie duas instâncias iguais e confirme com <code>==</code>.</li>
+  <li><strong>Erros com nome (contexto: validação de formulário).</strong> Crie <code>CampoObrigatorio</code> e <code>FormatoInvalido</code>. Faça <code>valida_usuario(dados)</code> levantar o erro certo para e-mail e idade, e mostre <code>str(e)</code>.</li>
+</ol>
+</div>
+
+<!-- ===================== MÓDULO 2 ===================== -->
+<h2 id="m2">Módulo 2 — Sysadmin (Python conversando com o sistema)</h2>
+
+<h3>2.1 <code>os</code>, <code>sys</code> e variáveis de ambiente</h3>
+<p><code>os</code> dá acesso ao sistema operacional; <code>sys</code> dá acesso ao próprio Python. Variáveis de ambiente são a forma padrão de passar configuração e segredos sem escrever no código.</p>
+<pre><code>import os, sys
+
+print(os.getcwd())                    # diretório atual
+print(os.name)                        # 'nt' no Windows, 'posix' no Linux
+print(os.environ.get("HOME", "nao definido"))
+print(sys.version)
+print(sys.argv)                       # argumentos da linha de comando</code></pre>
+<p>Nunca coloque senha no arquivo. Use <code>os.environ["DB_SENHA"]</code>.</p>
+
+<h3>2.2 <code>pathlib</code> (caminhos sem dor)</h3>
+<p><code>Path</code> substitui strings de caminho e funciona igual no Windows e no Linux.</p>
+<pre><code>from pathlib import Path
+
+pasta = Path("dados") / "logs"
+pasta.mkdir(parents=True, exist_ok=True)
+
+for arquivo in pasta.glob("*.log"):
+    print(arquivo.name, arquivo.stat().st_size, "bytes")
+
+print(arquivo.suffix)   # '.log'
+print(arquivo.stem)     # nome sem extensão</code></pre>
+
+<h3>2.3 <code>subprocess</code> (rodar comandos externos)</h3>
+<p>Serve para chamar programas do sistema. Passe uma <em>lista</em> de argumentos. Nunca use <code>shell=True</code> com texto vindo do usuário: é porta aberta para injeção de comando.</p>
+<pre><code>import subprocess
+
+r = subprocess.run(
+    ["ping", "-n", "2", "127.0.0.1"],
+    capture_output=True,
+    text=True,
+    timeout=10,
+)
+
+print("sucesso:", r.returncode == 0)
+print(r.stdout[:200])
+print(r.stderr[:200])</code></pre>
+<p><code>returncode == 0</code> quer dizer que deu certo. <code>capture_output</code> guarda a saída padrão e a saída de erro.</p>
+
+<h3>2.4 <code>shutil</code> (copiar, mover, apagar)</h3>
+<p>Para operações de arquivo em massa.</p>
+<pre><code>import shutil
+
+shutil.copy2("original.txt", "copia.txt")     # mantém data/permissões
+shutil.move("copia.txt", "backup/copia.txt")
+shutil.rmtree("pasta_temporaria")             # apaga a árvore inteira</code></pre>
+<p><strong>Cuidado com <code>rmtree</code>:</strong> sempre confira o caminho antes de apagar.</p>
+
+<h3>2.5 <code>logging</code> (rastrear o que aconteceu)</h3>
+<p><code>print</code> some na tela. <code>logging</code> registra com nível, hora e origem, e pode escrever em arquivo com rotação (tamanho limite e arquivos antigos numerados).</p>
+<pre><code>import logging
+from logging.handlers import RotatingFileHandler
+
+log = logging.getLogger("auditoria")
+log.setLevel(logging.INFO)
+
+handler = RotatingFileHandler("auditoria.log", maxBytes=50_000, backupCount=3)
+handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+log.addHandler(handler)
+
+log.info("servico iniciado")
+log.warning("pasta nao encontrada, criando...")
+log.error("falha ao ler arquivo")</code></pre>
+<p>Níveis, do mais fraco ao mais forte: DEBUG, INFO, WARNING, ERROR, CRITICAL.</p>
+
+<h3>2.6 <code>argparse</code> (sua ferramenta de linha de comando)</h3>
+<p>Transforma o script num programa com opções <code>--como_isto</code> e ajuda automática com <code>--help</code>.</p>
+<pre><code>import argparse
+
+p = argparse.ArgumentParser(description="Limpa arquivos antigos")
+p.add_argument("pasta", help="pasta a varrer")
+p.add_argument("--dias", type=int, default=7, help="idade minima")
+p.add_argument("--seco", action="store_true", help="simula sem apagar")
+args = p.parse_args()
+
+print(args.pasta, args.dias, args.seco)</code></pre>
+
+<div class="ex">
+<h3>Exercícios — Módulo 2</h3>
+<ol>
+  <li><strong>Limpeza (contexto: <code>/tmp</code> inflado).</strong> Com <code>pathlib</code>, liste arquivos <code>.tmp</code> com mais de <code>N</code> dias (use <code>stat().st_mtime</code> e <code>time.time()</code>). Some o tamanho total. Só apague se <code>--seco</code> estiver desligado.</li>
+  <li><strong>Saúde do serviço (contexto: monitor).</strong> Use <code>subprocess.run</code> para pingar <code>127.0.0.1</code>. Escreva <code>UP</code> ou <code>DOWN</code> no log com <code>logging</code>. Trate <code>subprocess.TimeoutExpired</code>.</li>
+  <li><strong>Cópia segura (contexto: rotina de backup).</strong> Copie todos os <code>*.conf</code> de <code>./etc</code> para <code>./backup/etc</code> com <code>shutil.copy2</code>, mantendo a estrutura de pastas.</li>
+  <li><strong>Rotação de log (contexto: auditoria com muito volume).</strong> Configure <code>RotatingFileHandler</code> com <code>maxBytes=1000</code> e <code>backupCount=2</code>. Escreva 200 mensagens e confirme o aparecimento de <code>auditoria.log.1</code> e <code>.2</code>.</li>
+  <li><strong>CLI completa (contexto: ferramenta do dia a dia).</strong> Monte um <code>argparse</code> com <code>comando</code> (<code>status|backup|limpar</code>), <code>--alvo</code> e <code>--verbose</code>. Chame uma função diferente para cada comando.</li>
+</ol>
+</div>
+
+<!-- ===================== MÓDULO 3 ===================== -->
+<h2 id="m3">Módulo 3 — Python + SQL (dados que sobrevivem ao processo)</h2>
+
+<h3>3.1 O conceito</h3>
+<p>SQL é a linguagem para fazer perguntas a dados. O Python conversa com o banco por um <em>driver</em>. O <code>sqlite3</code> já vem no Python e guarda tudo num único arquivo — ideal para começar. Em projetos maiores, vale conhecer o <code>SQLAlchemy</code> (ORM).</p>
+<ul>
+  <li><strong>conexão</strong> = o canal com o banco;</li>
+  <li><strong>cursor</strong> = o objeto que executa os comandos;</li>
+  <li><strong>commit</strong> = confirma a escrita;</li>
+  <li><strong>fetch</strong> = traz linhas de volta;</li>
+  <li><strong>parâmetros <code>?</code></strong> = nunca monte SQL com f-string.</li>
+</ul>
+<pre><code>import sqlite3
+
+conn = sqlite3.connect("auditoria.db")
+conn.row_factory = sqlite3.Row   # acesso pelo nome da coluna
+
+cur = conn.cursor()
+cur.execute("""
+    CREATE TABLE IF NOT EXISTS eventos (
+        id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        usuario TEXT NOT NULL,
+        acao    TEXT NOT NULL,
+        criado  TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+""")
+conn.commit()
+conn.close()</code></pre>
+
+<h3>3.2 Inserir com segurança</h3>
+<p>Use <code>?</code> e passe uma tupla. Isso evita <em>SQL injection</em> e trata aspas por você.</p>
+<pre><code>def registrar(conn, usuario, acao):
+    conn.execute(
+        "INSERT INTO eventos (usuario, acao) VALUES (?, ?)",
+        (usuario, acao),
+    )
+    conn.commit()</code></pre>
+<p><strong>Errado:</strong> <code>f"INSERT INTO eventos VALUES ('{usuario}')"</code>. Nunca.</p>
+
+<h3>3.3 Consultar</h3>
+<p><code>fetchone()</code> traz uma linha, <code>fetchall()</code> traz todas (cuidado com muitas), <code>fetchmany(100)</code> traz em lotes.</p>
+<pre><code>cur = conn.execute(
+    "SELECT usuario, acao, criado FROM eventos "
+    "WHERE acao = ? ORDER BY id DESC LIMIT ?",
+    ("backup", 10),
+)
+for linha in cur.fetchall():
+    print(linha["usuario"], linha["criado"])</code></pre>
+
+<h3>3.4 Transações</h3>
+<p>Uma transação é "tudo ou nada". Se uma parte falhar, <code>rollback()</code> desfaz o restante. Com <code>with conn:</code> a confirmação acontece sozinha no fim.</p>
+<pre><code>with conn:
+    conn.execute("UPDATE contas SET saldo = saldo - ? WHERE id = ?", (100, 1))
+    conn.execute("UPDATE contas SET saldo = saldo + ? WHERE id = ?", (100, 2))
+# se der erro dentro do bloco, nada é confirmado</code></pre>
+
+<h3>3.5 Índice e <code>EXPLAIN</code></h3>
+<p>Índice é como o índice de um livro: acelera busca, mas deixa a escrita um pouco mais lenta.</p>
+<pre><code>conn.execute("CREATE INDEX IF NOT EXISTS idx_eventos_acao ON eventos(acao)")
+
+for linha in conn.execute(
+    "EXPLAIN QUERY PLAN SELECT * FROM eventos WHERE acao = ?", ("login",)
+):
+    print(tuple(linha))</code></pre>
+
+<div class="ex">
+<h3>Exercícios — Módulo 3</h3>
+<ol>
+  <li><strong>Cadastro (contexto: sistema de usuários).</strong> Crie a tabela <code>usuarios(id, nome, email UNIQUE, ativo)</code>. Insira 5 usuários com <code>?</code>. Tente repetir um e-mail e trate <code>sqlite3.IntegrityError</code>.</li>
+  <li><strong>Registro de acesso (contexto: auditoria).</strong> Reaproveite a tabela <code>eventos</code>. Faça <code>registrar_muitos(conn, lista)</code> usando <code>executemany</code> dentro de <code>with conn:</code>.</li>
+  <li><strong>Relatório com JOIN (contexto: relatório mensal).</strong> Crie <code>departamentos</code>, relacione <code>usuarios.departamento_id</code> e faça um <code>JOIN</code> contando eventos por departamento com <code>GROUP BY</code>.</li>
+  <li><strong>Transferência atômica (contexto: financeiro).</strong> Tabela <code>contas(id, saldo)</code>. Debite de uma e credite em outra dentro de <code>with conn:</code>. Force um erro no meio e confirme que o <code>rollback</code> voltou tudo.</li>
+  <li><strong>Otimização (contexto: 100 mil linhas).</strong> Insira 100 mil eventos com <code>executemany</code>. Compare o <code>EXPLAIN QUERY PLAN</code> antes e depois de criar o índice em <code>acao</code>. Anote a diferença.</li>
+</ol>
+</div>
+
+<!-- ===================== MÓDULO 4 ===================== -->
+<h2 id="m4">Módulo 4 — Criptografia (proteger o que importa)</h2>
+
+<h3>4.1 Hash não é criptografia</h3>
+<p><strong>Hash</strong> é mão única: você não "descriptografa" um SHA-256. Serve para guardar senha e conferir integridade. <strong>Criptografia</strong> é mão dupla: cifra e decifra com chave.</p>
+<pre><code>import hashlib
+
+dados = b"arquivo.txt"
+print(hashlib.sha256(dados).hexdigest())
+print(hashlib.md5(dados).hexdigest())   # MD5: NAO usar para senha</code></pre>
+<p>Regra prática: SHA-256 para integridade; PBKDF2 / bcrypt / argon2 para senhas; Fernet / AES para arquivos.</p>
+
+<h3>4.2 Senha com salt e PBKDF2</h3>
+<p><em>Salt</em> é um valor aleatório único por senha. Ele impede que duas pessoas com a mesma senha tenham o mesmo hash e derruba ataques de tabela pronta.</p>
+<pre><code>import hashlib, os
+
+def hash_senha(senha: str) -> str:
+    salt = os.urandom(16)
+    digest = hashlib.pbkdf2_hmac("sha256", senha.encode(), salt, 200_000)
+    return f"pbkdf2$sha256$200000${salt.hex()}${digest.hex()}"
+
+def confere_senha(senha: str, guardado: str) -> bool:
+    algo, nome, iteracoes, salt_hex, digest_hex = guardado.split("$")
+    sal = bytes.fromhex(salt_hex)
+    calculado = hashlib.pbkdf2_hmac(nome, senha.encode(), sal, int(iteracoes))
+    return calculado.hex() == digest_hex</code></pre>
+<p><code>os.urandom</code> e <code>secrets</code> são fontes seguras. Nunca use <code>random</code> para segurança.</p>
+
+<h3>4.3 HMAC (assinatura)</h3>
+<p>HMAC é um hash com chave secreta. Serve para provar que a mensagem não foi mexida e veio de quem tem a chave.</p>
+<pre><code>import hmac, hashlib
+
+chave = b"segredo-compartilhado"
+mensagem = b"usuario=joao;acao=backup"
+
+assinatura = hmac.new(chave, mensagem, hashlib.sha256).hexdigest()
+recebida = input("assinatura: ").encode()
+
+ok = hmac.compare_digest(assinatura.encode(), recebida)
+print("autentico" if ok else "alterado")</code></pre>
+<p>Use <code>compare_digest</code>: a comparação em tempo constante evita vazamento por tempo de resposta.</p>
+
+<h3>4.4 Fernet (cifrar arquivos)</h3>
+<p>Fernet é criptografia simétrica: a mesma chave cifra e decifra. Ele já cuida do IV e da autenticação por você. Instale com <code>pip install cryptography</code>.</p>
+<pre><code>from cryptography.fernet import Fernet, InvalidToken
+from pathlib import Path
+
+chave = Fernet.generate_key()
+f = Fernet(chave)
+
+cifrado = f.encrypt(b"dados confidenciais")
+print(f.decrypt(cifrado))
+
+Path("chave.key").write_bytes(chave)
+Path("chave.key").chmod(0o600)   # no Linux: somente o dono le</code></pre>
+<p>Se a chave vazar, tudo cai. Guarde-a fora do repositório: variável de ambiente ou cofre de segredos.</p>
+
+<h3>4.5 Tokens seguros</h3>
+<p>Para tokens aleatórios, use <code>secrets</code>, nunca <code>random</code>.</p>
+<pre><code>import secrets
+
+token = secrets.token_urlsafe(32)
+print(token)
+print(secrets.compare_digest(token, token))</code></pre>
+
+<div class="ex">
+<h3>Exercícios — Módulo 4</h3>
+<ol>
+  <li><strong>Cadastro (contexto: app de usuários).</strong> Implemente <code>hash_senha</code> e <code>confere_senha</code> do exemplo. Cadastre 3 senhas, duas iguais, e mostre que os hashes ficaram diferentes por causa do salt.</li>
+  <li><strong>Login (contexto: tentativa inválida).</strong> Guarde o hash num dicionário e faça <code>login(senha)</code> devolver <code>True</code> ou <code>False</code>. Meça o tempo da senha certa e da errada: devem ser parecidos.</li>
+  <li><strong>Assinatura de API (contexto: webhook).</strong> Gere o HMAC de um payload JSON, altere 1 caractere e mostre que <code>compare_digest</code> falha.</li>
+  <li><strong>Arquivo cifrado (contexto: relatório sigiloso).</strong> Leia um <code>.csv</code>, cifre com Fernet e salve como <code>.enc</code>. Decifre para outro arquivo e compare os bytes. Trate <code>InvalidToken</code>.</li>
+  <li><strong>Chave fora do código (contexto: deploy).</strong> Gere a chave, salve em <code>chave.key</code> e carregue via <code>os.environ.get("CHAVE_FERNET")</code> com fallback para o arquivo. Rode duas vezes e confirme que a chave é a mesma.</li>
+</ol>
+</div>
+
+<!-- ===================== PROJETO ===================== -->
+<h2 id="projeto">Projeto final — AuditorSecure</h2>
+<p>Uma ferramenta de linha de comando que varre uma pasta, registra cada arquivo no SQLite, cifra os arquivos sensíveis e mantém log com rotação. Ela junta <strong>tudo</strong> que você viu: geradores, decoradores, context managers, dataclasses, exceções próprias, <code>pathlib</code>, <code>subprocess</code>, <code>logging</code>, <code>argparse</code>, SQL parametrizado, transações, PBKDF2, HMAC e Fernet.</p>
+<p><small>Vai levar algumas horas. Faça em etapas e rode o script depois de cada uma.</small></p>
+
+<h3>O que o programa faz</h3>
+<ol>
+  <li>Lê a configuração de variáveis de ambiente.</li>
+  <li>Varre a pasta informada de forma recursiva, ignorando <code>.enc</code>, <code>.key</code> e <code>.db</code>.</li>
+  <li>Para cada arquivo: calcula o SHA-256, grava o evento no banco e, se o nome contiver <code>segredo</code>, cifra com Fernet.</li>
+  <li>Assina cada evento com HMAC usando a chave do config.</li>
+  <li>Gera um relatório final com contagem por extensão.</li>
+  <li>Registra tudo em log com rotação.</li>
+</ol>
+
+<h3>Estrutura sugerida</h3>
+<pre><code>auditorseguro/
+├── guia.py          # o executavel
+├── config.py        # dataclass Config + leitura de env
+├── erros.py         # excecoes customizadas
+├── banco.py         # conexao, tabelas, insert, transacao
+├── crypto.py        # hash, pbkdf2, hmac, fernet
+├── scanner.py       # gerador de arquivos
+├── logger.py        # logging com rotacao
+├── dados/           # arquivos para testar
+├── chave.key        # NUNCA comitar
+└── auditoria.db     # criado pelo programa</code></pre>
+
+<h3>Etapa 1 — Configuração (<code>config.py</code>)</h3>
+<ul>
+  <li>Crie <code>@dataclass Config</code> com: <code>pasta: Path</code>, <code>chave_fernet: bytes</code>, <code>chave_hmac: bytes</code>, <code>log_max_bytes: int = 50_000</code>, <code>dry_run: bool = False</code>.</li>
+  <li><code>carregar_config()</code> lê <code>AUDIT_PASTA</code>, <code>CHAVE_FERNET</code> e <code>CHAVE_HMAC</code> com <code>os.environ</code>.</li>
+  <li>Se <code>CHAVE_FERNET</code> não existir, crie <code>chave.key</code>, escreva a chave e avise no log.</li>
+  <li>Levante <code>ConfigInvalida</code> se a pasta não existir.</li>
+</ul>
+
+<h3>Etapa 2 — Exceções (<code>erros.py</code>)</h3>
+<ul>
+  <li><code>ConfigInvalida</code>, <code>ArquivoIlegivel</code>, <code>AssinaturaInvalida</code> e <code>ChaveAusente</code>.</li>
+  <li>Todas herdam de <code>Exception</code> com mensagem clara.</li>
+</ul>
+
+<h3>Etapa 3 — Banco (<code>banco.py</code>)</h3>
+<ul>
+  <li><code>iniciar(conn)</code> cria <code>arquivos(id, caminho, extensao, tamanho, sha256, cifrado, assinatura, visto_em)</code> e <code>execucoes(id, iniciado, terminado, total)</code>.</li>
+  <li><code>registrar(conn, dados)</code> usa <code>INSERT ... ?</code> com <code>executemany</code>.</li>
+  <li>Envolva o lote em <code>with conn:</code> para garantir a transação.</li>
+  <li>Crie índice em <code>extensao</code> e rode <code>EXPLAIN QUERY PLAN</code> uma vez, imprimindo o resultado.</li>
+  <li>Use <code>conn.row_factory = sqlite3.Row</code>.</li>
+</ul>
+
+<h3>Etapa 4 — Crypto (<code>crypto.py</code>)</h3>
+<ul>
+  <li><code>sha256_arquivo(caminho)</code> lê em blocos de 64 KiB — nunca carrega o arquivo inteiro na memória.</li>
+  <li><code>carregar_fernet(chave)</code> devolve o objeto Fernet.</li>
+  <li><code>assinar(chave, dados)</code> e <code>verificar(chave, dados, assinatura)</code> com HMAC + <code>compare_digest</code>.</li>
+  <li><code>cifrar_arquivo(caminho, fernet)</code> grava <code>caminho + ".enc"</code> e apaga o original somente se <code>dry_run</code> estiver desligado.</li>
+  <li><code>hash_senha</code> e <code>confere_senha</code> para um usuário "admin" cuja senha vem de <code>AUDIT_SENHA</code>.</li>
+</ul>
+
+<h3>Etapa 5 — Scanner (<code>scanner.py</code>)</h3>
+<ul>
+  <li><code>arquivos_da_pasta(pasta)</code> é um <strong>gerador</strong> com <code>yield</code> e <code>rglob("*")</code>.</li>
+  <li>Ignore <code>.enc</code>, <code>.key</code>, <code>.db</code> e pastas ocultas.</li>
+  <li>Decore a função que processa o lote com <code>@medir_tempo</code> (Módulo 1, exercício 2).</li>
+  <li>Use o context manager <code>cronometro</code> (Módulo 1.3) em volta do scan inteiro.</li>
+</ul>
+
+<h3>Etapa 6 — Logger (<code>logger.py</code>)</h3>
+<ul>
+  <li><code>obter_logger(cfg)</code> com <code>RotatingFileHandler</code> e <code>StreamHandler</code>.</li>
+  <li>Formato: <code>%(asctime)s | %(levelname)s | %(message)s</code>.</li>
+  <li>Registre início, cada arquivo cifrado, erro de permissão e fim com o total.</li>
+</ul>
+
+<h3>Etapa 7 — CLI (<code>guia.py</code>)</h3>
+<ul>
+  <li><code>argparse</code> com <code>comando</code> = <code>varrer</code> | <code>relatorio</code> | <code>verificar</code>.</li>
+  <li>Opções: <code>--pasta</code>, <code>--dry-run</code>, <code>--verbose</code>.</li>
+  <li><code>varrer</code>: executa tudo.</li>
+  <li><code>relatorio</code>: consulta com <code>GROUP BY extensao</code> e imprime uma tabela simples.</li>
+  <li><code>verificar</code>: recalcula o HMAC de cada linha do banco e usa <code>AssinaturaInvalida</code> se não bater.</li>
+  <li>Trate <code>ConfigInvalida</code> e <code>ArquivoIlegivel</code> no <code>main()</code> com <code>sys.exit(1)</code>.</li>
+</ul>
+
+<h3>Etapa 8 — Teste manual</h3>
+<ol>
+  <li>Crie em <code>dados/</code>: <code>nota.txt</code>, <code>relatorio.csv</code>, <code>segredo_clientes.csv</code> e <code>foto.png</code> (pode ser texto mesmo).</li>
+  <li>Rode <code>python guia.py varrer --pasta dados --verbose</code>.</li>
+  <li>Confira o <code>auditoria.db</code> com consultas do Módulo 3.</li>
+  <li>Rode <code>python guia.py relatorio</code>.</li>
+  <li>Rode <code>python guia.py verificar</code> — deve dar tudo OK.</li>
+  <li>Altere 1 byte de um <code>.enc</code> e rode <code>verificar</code> de novo: deve acusar assinatura inválida.</li>
+  <li>Rode com <code>--dry-run</code> e confirme que nada foi apagado.</li>
+</ol>
+
+<h3>Etapa 9 — Extras (quando estiver confortável)</h3>
+<ul>
+  <li>Adicione o decorador <code>retry</code> ao <code>subprocess</code> que faz ping antes de começar.</li>
+  <li>Grave no banco o hash do próprio script (integridade do código).</li>
+  <li>Troque <code>sqlite3</code> por SQLAlchemy mantendo a mesma interface.</li>
+  <li>Peça a senha do admin com <code>getpass</code> na primeira execução.</li>
+  <li>Agende com cron ou Agendador de Tarefas do Windows e passe <code>--verbose</code>.</li>
+</ul>
+
+<h3>Checklist final</h3>
+<ul>
+  <li>[ ] 5 exercícios de cada módulo feitos</li>
+  <li>[ ] Projeto roda do início ao fim sem erro</li>
+  <li>[ ] Nenhuma senha ou chave escrita no código</li>
+  <li>[ ] SQL sempre com <code>?</code></li>
+  <li>[ ] Log com rotação funcionando</li>
+  <li>[ ] Gerador usado no scan</li>
+  <li>[ ] Transação usada no banco</li>
+  <li>[ ] HMAC verificado no comando <code>verificar</code></li>
+</ul>
+
+<!-- ===================== APÊNDICE ===================== -->
+<h2 id="apendice">Apêndice — comandos úteis</h2>
+<pre><code>python -m pip install cryptography
+python guia.py --help
+python -m compileall .
+python -c "import sqlite3; print(sqlite3.sqlite_version)"</code></pre>
+
+<p>Boa sorte. Se travar em algum ponto, volte um módulo, rode o menor exemplo dele e crescendo a partir daí.</p>
+
+</body>
+</html>

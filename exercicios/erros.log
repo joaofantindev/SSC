@@ -1,0 +1,13 @@
+
+2026-11-29 08:00:01 INFO Sistema iniciado
+2026-11-29 08:01:12 INFO Conexão estabelecida
+2026-11-29 08:02:30 ERRO Falha ao conectar ao banco
+2026-11-29 08:03:15 INFO Usuário autenticado
+2026-11-29 08:04:22 ERRO Permissão negada
+2026-11-29 08:05:10 WARNING Memória acima de 80%
+2026-11-29 08:06:45 ERRO Arquivo não encontrado
+2026-11-29 08:07:20 INFO Backup iniciado
+2026-11-29 08:08:30 ERRO Timeout na conexão
+2026-11-29 08:09:50 INFO Backup concluído
+2026-11-29 08:10:15 ERRO Serviço interrompido
+2026-11-29 08:11:00 INFO Sistema operacional

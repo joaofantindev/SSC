@@ -5,6 +5,8 @@ def linhas_do_log(caminho):
             # essa linha serve pra remver espaços em branco
             # yield é mais leve que return, nao armazena tudo na memoria
 
+
+# with open, subsitui um close()
 for erro in linhas_do_log("erros.log"):
     print(erro)
 
